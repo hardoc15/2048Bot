@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tuplet vs. the Villain</title>
+<style>
+  @font-face { font-family: "Nunito"; src: url({{FONT_NUNITO}}) format("woff2"); font-weight: 200 1000; font-display: block; }
+  :root {
+    --bg: #fbf6ee; --cell: #c9a985; --board: #b08b66;
+    --ink: #241c16; --ink-2: #5a4636; --red: #d63a3a; --red-deep: #9e1c1c; --walnut: #8a5a3c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font-family: "Nunito", system-ui, sans-serif; color: var(--ink); min-height: 100vh;
+    background: radial-gradient(circle at 12% 6%, #fde5c6 0%, rgba(253,229,198,0) 46%), var(--bg); }
+  main { max-width: 1000px; margin: 0 auto; padding: 40px 24px 48px; text-align: center; }
+  h1 { margin: 0; font-size: clamp(36px, 6vw, 60px); line-height: 1; font-weight: 1000; letter-spacing: -1.5px; }
+  h1 .red { color: var(--red); }
+  .lede, .summary { text-wrap: balance; }
+  .lede { max-width: 620px; margin: 14px auto 0; font-size: 18px; line-height: 1.5; font-weight: 600; color: var(--ink-2); }
+
+  .boards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px; margin-top: 34px; text-align: left; }
+  .side h2 { margin: 0 0 12px; font-size: 24px; font-weight: 1000; }
+  .side.villain h2 { color: var(--red); }
+  .side h2 small { display: block; margin-top: 2px; font-size: 15px; font-weight: 700; color: var(--ink-2); }
+  .board { position: relative; aspect-ratio: 1; background: var(--board); border-radius: 14px; padding: 8px;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .cellbg { border-radius: 8px; background: var(--cell); }
+  .tiles { position: absolute; inset: 8px; pointer-events: none; }
+  .tile { position: absolute; left: 0; top: 0; width: calc((100% - 24px) / 4); height: calc((100% - 24px) / 4);
+    transition: transform 100ms ease-in-out; }
+  .tile .in { width: 100%; height: 100%; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+    font-weight: 1000; font-variant-numeric: tabular-nums; }
+  .tile .in.spawn { animation: appear 160ms ease 20ms backwards; }
+  .tile .in.spawn-villain { box-shadow: inset 0 0 0 4px var(--red-deep), inset 0 0 0 7px rgba(255,255,255,0.9); animation: appear 160ms ease 20ms backwards; }
+  .fast .tile { transition: none; }
+  .fast .tile .in { animation: none !important; }
+  @keyframes appear { from { transform: scale(0.1); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .tile { transition: none; } .tile .in { animation: none !important; } }
+  .over { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; border-radius: 14px;
+    background: rgba(251,246,238,0.55); }
+  .over.on { display: flex; }
+  .over b { background: var(--ink); color: #fff; font-size: 26px; font-weight: 1000; padding: 10px 22px; border-radius: 12px; }
+  .villain .over b { background: var(--red); }
+  .count { display: flex; justify-content: space-between; align-items: baseline; margin-top: 12px; font-size: 16px; font-weight: 700; color: var(--ink-2); }
+  .count b { font-size: 30px; font-weight: 1000; color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 6px; }
+  .villain .count b { color: var(--red); }
+
+  .controls { margin-top: 30px; display: flex; justify-content: center; align-items: center; gap: 22px; }
+  .play { font: inherit; font-size: 20px; font-weight: 1000; color: #fff; background: var(--walnut); border: none; border-radius: 99px;
+    padding: 14px 40px; cursor: pointer; box-shadow: 0 5px 0 #6a4129; min-width: 170px; }
+  .play:hover { background: #7a4d33; }
+  .play:active { transform: translateY(3px); box-shadow: 0 2px 0 #6a4129; }
+  .link { font: inherit; font-size: 16px; font-weight: 800; color: var(--ink-2); background: none; border: none; cursor: pointer;
+    text-decoration: underline; text-underline-offset: 4px; }
+  button:focus-visible { outline: 3px solid #d98e1f; outline-offset: 3px; }
+  .summary { max-width: 640px; margin: 34px auto 0; font-size: 17px; line-height: 1.55; font-weight: 600; color: var(--ink-2); }
+  .summary b { color: var(--ink); }
+  .summary .red { color: var(--red); }
+  .fine { max-width: 640px; margin: 14px auto 0; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+
+  @media (max-width: 700px) {
+    main { padding: 28px 16px 36px; }
+    .boards { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tuplet vs. the <span class="red">villain</span></h1>
+  <p class="lede">Our trained bot plays the same game twice: once with tiles that appear at random, and once against
+    the villain, an AI that places every tile where it hurts most.</p>
+
+  <div class="boards">
+    <section class="side">
+      <h2>Normal game<small>Tiles appear at random</small></h2>
+      <div class="board" id="n-board"><div class="over" id="n-over"><b>Game over</b></div></div>
+      <div class="count"><span><b id="n-score">0</b>points</span><span id="n-moves">0 moves</span></div>
+    </section>
+    <section class="side villain">
+      <h2>Against the villain<small>Red outline = the villain's tile</small></h2>
+      <div class="board" id="v-board"><div class="over" id="v-over"><b>Game over</b></div></div>
+      <div class="count"><span><b id="v-score">0</b>points</span><span id="v-moves">0 moves</span></div>
+    </section>
+  </div>
+
+  <div class="controls">
+    <button class="play" id="play">Play</button>
+    <button class="link" id="another">Try another game</button>
+  </div>
+
+  <p class="summary" id="summary"></p>
+  <p class="fine">These are recordings of real games from our experiments. Tuplet learned 2048 from 1,000,000 games
+    with random tiles (TD learning of an n-tuple network, after Szubert and Jaskowski, 2014). {{NETWORK_NOTE}}</p>
+</main>
+
+<script>
+{{GAME_JS}}
+</script>
+<script>
+(function () {
+  "use strict";
+  const G = window.Game2048;
+  const GAMES = {{GAMES_JSON}};
+  const SUMMARY = {{SUMMARY_JSON}};
+  const SPAWN_CODE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef";
+  const TILE_COLORS = { 2: "#fbf3e4", 4: "#f5dfbb", 8: "#f3bd86", 16: "#ec9a64", 32: "#de7650", 64: "#c75a3a",
+    128: "#a8432f", 256: "#8c3a3f", 512: "#74365a", 1024: "#5b3a72", 2048: "#d98e1f", 4096: "#2f2a3a", 8192: "#1d1a24" };
+  const SLOW = 6;     // moves per second while both games are running
+  const FAST = 150;   // top speed once only the normal game is left
+  const fmt = n => Math.round(n).toLocaleString("en-US");
+  const $ = id => document.getElementById(id);
+
+  function cellTransform(i) {
+    return `translate(calc(${i % 4} * (100% + 8px)), calc(${Math.floor(i / 4)} * (100% + 8px)))`;
+  }
+
+  // One board, replaying a recorded game {start, dirs, spawns, score, moves}.
+  function Side(prefix, villain) {
+    const boardEl = $(prefix + "-board"), overEl = $(prefix + "-over");
+    for (let i = 0; i < 16; i++) { const d = document.createElement("div"); d.className = "cellbg"; boardEl.insertBefore(d, overEl); }
+    const layer = document.createElement("div");
+    layer.className = "tiles";
+    boardEl.insertBefore(layer, overEl);
+    let rec, board, score, k, tileEls = {}, pending = null;
+
+    function draw(spawn) {
+      layer.textContent = "";
+      tileEls = {};
+      const w = layer.clientWidth / 4;
+      board.forEach((v, i) => {
+        if (!v) return;
+        const t = document.createElement("div");
+        t.className = "tile";
+        t.style.transform = cellTransform(i);
+        const inner = document.createElement("div");
+        inner.className = "in" + (i === spawn ? (villain ? " spawn-villain" : " spawn") : "");
+        inner.textContent = v;
+        inner.style.background = TILE_COLORS[v] || "#1d1a24";
+        inner.style.color = v <= 16 ? "#4a3427" : v === 2048 ? "#2b1a07" : "#fff";
+        inner.style.fontSize = Math.round(w * (v < 100 ? 0.42 : v < 1000 ? 0.36 : 0.29)) + "px";
+        t.appendChild(inner);
+        layer.appendChild(t);
+        tileEls[i] = t;
+      });
+    }
+    function settle() {
+      if (!pending) return;
+      clearTimeout(pending.timer);
+      const spawn = pending.spawn;
+      pending = null;
+      draw(spawn);
+    }
+    function render() {
+      $(prefix + "-score").textContent = fmt(score);
+      $(prefix + "-moves").textContent = `${fmt(k)} moves`;
+      overEl.classList.toggle("on", k >= rec.moves);
+    }
+    return {
+      load(r) { settle(); rec = r; board = r.start.slice(); score = 0; k = 0; draw(-1); render(); },
+      done() { return k >= rec.moves; },
+      step(animate) {
+        if (k >= rec.moves) return;
+        settle();
+        const dir = +rec.dirs[k], code = SPAWN_CODE.indexOf(rec.spawns[k]), spawn = code >> 1;
+        const trace = G.traceMove(board, dir), m = G.move(board, dir);
+        m.board[spawn] = code & 1 ? 4 : 2;
+        score += m.score; k += 1; board = m.board;
+        if (animate) {
+          trace.moves.forEach(mv => {
+            const t = tileEls[mv.from];
+            if (t) { t.style.zIndex = mv.merged ? 1 : 2; t.style.transform = cellTransform(mv.to); }
+          });
+          pending = { spawn, timer: setTimeout(settle, 105) };
+        } else {
+          draw(spawn);
+        }
+        render();
+      },
+      redraw() { settle(); draw(-1); },
+    };
+  }
+
+  const normal = Side("n", false), villain = Side("v", true);
+  const playBtn = $("play");
+  let current = {{DEFAULT_GAME}}, timer = null, rate = SLOW;
+
+  function tick() {
+    // Watchable pace while both games run; once the villain game ends, speed up through the rest.
+    rate = villain.done() ? Math.min(FAST, rate * 1.04 + 0.5) : SLOW;
+    const animate = rate <= 10;
+    document.body.classList.toggle("fast", !animate);
+    normal.step(animate); villain.step(animate);
+    if (normal.done() && villain.done()) { stop(); playBtn.textContent = "Replay"; return; }
+    timer = setTimeout(tick, 1000 / rate);
+  }
+  function start() {
+    if (normal.done() && villain.done()) load(current);
+    playBtn.textContent = "Pause";
+    timer = setTimeout(tick, 0);
+  }
+  function stop() { clearTimeout(timer); timer = null; playBtn.textContent = "Play"; }
+  function load(i) {
+    stop(); rate = SLOW; current = i;
+    normal.load(GAMES[i].normal); villain.load(GAMES[i].villain);
+  }
+
+  playBtn.onclick = () => (timer ? stop() : start());
+  $("another").onclick = () => {
+    let i = current;
+    while (GAMES.length > 1 && i === current) i = Math.floor(Math.random() * GAMES.length);
+    load(i); start();
+  };
+  window.addEventListener("keydown", e => { if (e.key === " " && e.target === document.body) { e.preventDefault(); playBtn.click(); } });
+  window.addEventListener("resize", () => { normal.redraw(); villain.redraw(); });
+
+  $("summary").innerHTML = `Across all ${SUMMARY.games} games, Tuplet averages <b>${fmt(SUMMARY.normal_avg)} points</b> and reaches 2048
+    in <b>${fmt(SUMMARY.normal_2048)}%</b> of normal games. Against the villain it averages
+    <b class="red">${fmt(SUMMARY.villain_avg)} points</b> and reaches 2048 in <b class="red">${fmt(SUMMARY.villain_2048)}%</b>.`;
+
+  load(current);
+})();
+</script>
+</body>
+</html>

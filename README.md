@@ -4,7 +4,7 @@ An empirical study of how different AI decision-making strategies perform in the
 
 Built as a final project for **COMP 560: Artificial Intelligence**.
 
-> **Status:** All six agents (Random, Greedy, Minimax, Expectimax, and two trained Tuplet bots) are implemented and evaluated against all three tile spawners. All tables and figures are in [`experiments/results.ipynb`](experiments/results.ipynb). The paper is in progress.
+> **Status:** All six agents (Random, Greedy, Minimax, Expectimax, and two trained Tuplet bots) are implemented and evaluated against all three tile spawners. All tables and figures are in [`experiments/results.ipynb`](experiments/results.ipynb), and a replay demo of Tuplet against the villain is in [`demo/`](demo/). The paper is in progress.
 
 ---
 
@@ -207,6 +207,17 @@ python3 -m experiments.td_learning_curve --network 6          # same for Tuplet-
 
 Checkpoints store only the weights training touched, as float32, so the largest Tuplet-6 file is about 45 MB.
 
+### Demo: Tuplet-6 vs. the villain
+
+[`demo/tuplet_vs_villain.html`](demo/tuplet_vs_villain.html) replays Tuplet-6 playing the same start twice, side by side: once with normal random tiles and once against the villain (its tiles outlined in red). Open it in any browser; it needs no internet. Press Play: both games run at the same pace until the villain game ends, then the normal game speeds up to its finish. "Try another game" loads a random one of the 100 games from the results above.
+
+These are recordings of the real games, not a re-implementation: `demo/build.py` plays the Python agent against the Python spawners on seeds 0-99, records every move and tile, and the page replays them with the browser engine. Every replay ends with the same score and move count as `experiments/results/all_agents.csv` (checked by `tests/test_demo.py`).
+
+```bash
+python3 -m demo.build                 # Tuplet-6 (default), ~1 minute
+python3 -m demo.build --network 4     # Tuplet-4 instead
+```
+
 ### Results notebook and figures
 
 [`experiments/results.ipynb`](experiments/results.ipynb) collects every result in the project and saves its figures to `experiments/figures/` for the slides and paper:
@@ -267,7 +278,11 @@ jupyter notebook experiments/results.ipynb   # then Kernel, Restart & Run All
 │   ├── build.py          #   Builds the self-contained presentation from results
 │   ├── presentation.html #   Open in any browser; no internet needed
 │   └── presentation.pdf  #   Static backup of the slides
-├── tests/                # Unit tests for the engine, agents, spawners, Tuplet, browser game
+├── demo/
+│   ├── build.py          #   Records Tuplet vs. normal tiles and the villain, builds the replay page
+│   ├── template.html     #   Replay page template
+│   └── tuplet_vs_villain.html  # The demo: open in any browser
+├── tests/                # Unit tests for the engine, agents, spawners, Tuplet, browser game, and demo replays
 ├── experiments/
 │   ├── evaluate.py       # Run N seeded games for an agent and report metrics
 │   ├── all_agents.py     # Every agent vs. every tile spawner (parallel)
