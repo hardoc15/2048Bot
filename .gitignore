@@ -23,3 +23,7 @@ venv/
 
 # Jupyter
 .ipynb_checkpoints/
+
+# LaTeX build artifacts (Tectonic/BibTeX)
+*.blg
+*.bbl

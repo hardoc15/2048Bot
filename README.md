@@ -4,7 +4,7 @@ An empirical study of how different AI decision-making strategies perform in the
 
 Built as a final project for **COMP 560: Artificial Intelligence**.
 
-> **Status:** All six agents (Random, Greedy, Minimax, Expectimax, and two trained Tuplet bots) are implemented and evaluated against all three tile spawners. All tables and figures are in [`experiments/results.ipynb`](experiments/results.ipynb), and a replay demo of Tuplet against the villain is in [`demo/`](demo/). The paper is in progress.
+> **Status:** All six agents (Random, Greedy, Minimax, Expectimax, and two trained Tuplet bots) are implemented and evaluated against all three tile spawners. All tables and figures are in [`experiments/results.ipynb`](experiments/results.ipynb), and a replay demo of Tuplet against the villain is in [`demo/`](demo/). The paper is in [`paper/`](paper/).
 
 ---
 
@@ -292,7 +292,12 @@ jupyter notebook experiments/results.ipynb   # then Kernel, Restart & Run All
 │   ├── minimax.ipynb     # Minimax depth and weight study
 │   ├── figures/          # PNGs for slides and paper
 │   └── results/          # Per-game CSV output
-└── paper/                # (planned) LaTeX source and compiled PDF
+└── paper/                # The paper (ICML 2022 style)
+    ├── main.tex          #   LaTeX source
+    ├── main.pdf          #   Compiled paper
+    ├── references.bib    #   Bibliography
+    ├── make_figures.py   #   Builds figures/*.pdf from the result CSVs
+    └── icml2022.sty, icml2022.bst, fancyhdr.sty  # Official ICML 2022 style files
 ```
 
 ### Branches
@@ -431,7 +436,13 @@ python3 -m slides.build   # team names default to "Dev, Harrison, Maruthi, Tarun
 
 ## Paper and Presentation
 
-- **Paper:** `paper/` (LaTeX source and compiled PDF, in an AI conference style)
+- **Paper:** [`paper/main.pdf`](paper/main.pdf), with its LaTeX source in [`paper/`](paper/), written with the official ICML 2022 style files. Rebuild it with:
+
+  ```bash
+  python3 paper/make_figures.py                  # figures from the result CSVs
+  cd paper && tectonic -X compile main.tex       # or pdflatex + bibtex
+  ```
+
 - **Slides and demo:** `slides/`
 
 ## Team

@@ -1,0 +1,347 @@
+\documentclass[nohyperref]{article}
+
+% Tectonic compiles with XeTeX, whose default encoding has no Times metrics;
+% T1 lets the style's own \RequirePackage{times} load Times as intended.
+\usepackage[T1]{fontenc}
+
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage[accepted]{icml2022}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage[capitalize,noabbrev]{cleveref}
+
+% The style file asks authors to edit this string to change the footer note
+% (icml2022.sty, "Modify it to change that text"). Layout is unchanged.
+\makeatletter
+\renewcommand{\ICML@appearing}{COMP 560 Final Project, Fall 2026.}
+\makeatother
+
+\icmltitlerunning{Who's the Real Opponent in 2048?}
+
+\begin{document}
+
+\twocolumn[
+\icmltitle{Who's the Real Opponent in 2048? \\
+           Search and Learned Agents Under Adversarial Tile Placement}
+
+\begin{icmlauthorlist}
+\icmlauthor{Dev [Last name]}{unc}
+\icmlauthor{Harrison Cohen}{unc}
+\icmlauthor{Maruthi [Last name]}{unc}
+\icmlauthor{Tarun [Last name]}{unc}
+\end{icmlauthorlist}
+
+\icmlaffiliation{unc}{Department of Computer Science, University of North Carolina at Chapel Hill}
+\icmlcorrespondingauthor{Harrison Cohen}{[email]}
+
+\icmlkeywords{2048, adversarial search, expectimax, temporal difference learning, n-tuple networks}
+
+\vskip 0.3in
+]
+
+\printAffiliationsAndNotice{PIDs: Dev [PID], Harrison Cohen [PID], Maruthi [PID], Tarun [PID]. }
+
+\begin{abstract}
+Agents for the puzzle game 2048 are almost always built and evaluated under the
+game's own rule that new tiles appear at random. Search agents nonetheless have to
+model that randomness, either as chance (Expectimax) or as a worst-case opponent
+(Minimax), and learned agents simply absorb it. We make the modeling assumption
+real by replacing the tile generator with a \emph{spawner} that searches two moves
+ahead to place each tile where it does the most damage (a villain) or the most good
+(a helper). We evaluate six agents on the same 100 starting positions: a random
+baseline, a greedy heuristic player, depth-2 Minimax and Expectimax, and two
+temporal-difference agents with n-tuple networks of different size. Under random
+tiles the learned agents are strongest; the larger network averages 103,851 points
+and reaches 2048 in 97\% of games, matching published results. Against the villain
+every non-random agent loses between 93\% and 99\% of its score, no agent reaches
+2048, and the ranking reorders: Minimax, the only agent that plans for hostile
+tiles, survives longest. A hundredfold larger network improves normal play 2.6 times
+but villain play only 1.4 times. Sabotage is cheap: a villain looking one move ahead
+already cuts the greedy agent's score by 94\%.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+2048 is a single-player sliding-tile game on a $4\times4$ board. Each turn the
+player slides all tiles in one of four directions, equal tiles merge, and the
+environment then places a new tile, a 2 with probability 0.9 or a 4 otherwise, in a
+uniformly random empty cell. The game ends when no move changes the board. Its mix
+of a small action space, long horizons and stochastic transitions has made it a
+common testbed for both game-tree search and reinforcement learning
+\citep{rodgers2014investigation,szubert2014temporal}.
+
+Every 2048 agent has to take a position on the tile generator. Expectimax treats
+each spawn as a chance node and averages over the true distribution
+\citep{russell2020aima}. Minimax instead assumes that the
+spawn is chosen by an opponent who picks the worst tile for the player; one of the
+earliest public 2048 programs took this view and was noted to be overly pessimistic
+\citep{rodgers2014investigation}. Learned agents such as the n-tuple networks of
+\citet{szubert2014temporal} make no explicit assumption and fit the random
+generator they are trained on. Since the real generator is random, the
+adversarial assumption has so far only been a modeling choice, and how much each
+kind of agent relies on benign randomness has not been measured.
+
+We turn that assumption into an actual opponent. A \emph{spawner} decides where
+each new tile goes and whether it is a 2 or a 4. Besides the standard random
+spawner we use a \emph{villain} and a \emph{helper}, both depth-limited searches
+over the alternating spawner--player game that respectively minimize and maximize
+the player's prospects. We then ask three questions: (i) how strongly each agent's
+performance depends on who places the tiles; (ii) whether planning for hostile
+spawns, as Minimax does, buys robustness that probability-aware or learned play
+lacks; and (iii) whether a stronger learned evaluation transfers to the adversarial
+setting. Our contributions are an evaluation of six agents across the three
+spawners on shared starting positions, a reproduction of the TD n-tuple result
+of \citet{szubert2014temporal} at two network sizes, and the observation that
+sabotage in 2048 is far easier than help.
+
+\section{Related Work}
+\label{sec:related}
+
+\textbf{Agents for 2048.}
+\citet{rodgers2014investigation} compared Monte Carlo tree search with averaged
+depth-limited search and found the latter stronger, largely because of an
+evaluation function that rewards tidy boards. \citet{szubert2014temporal} showed
+that temporal-difference (TD) learning of an n-tuple network, evaluating
+afterstates at one ply, wins 97\% of games with no search. Both evaluate their
+agents only with the standard random spawn.
+
+\textbf{Adversaries.}
+\citet{eppstein2018making} contrasts the outcome achievable in 2048 against a
+malicious adversary with that against a random one, as a theoretical question. We
+study the adversarial case empirically, with a bounded-depth adversary. In
+reinforcement learning more broadly, trained policies can be brittle against
+adversarial opponents \citep{gleave2020adversarial}; our villain plays that role
+inside a game whose agents were designed for randomness.
+
+\section{Setup}
+\label{sec:setup}
+
+\subsection{Spawners}
+After each player move, a spawner chooses a cell $c$ among the empty cells and a
+value $v\in\{2,4\}$. The \textbf{random} spawner applies the standard rule and
+reproduces a normal seeded game exactly. The \textbf{villain} and \textbf{helper}
+search $d$ player turns ahead. At each player turn the search assumes the player
+takes the move whose resulting board has the highest heuristic value $h$
+(\cref{sec:heuristic}); at the horizon it scores the board with $h$. The value of
+a board $s$ on which the spawner must place a tile is
+\begin{equation}
+V_d(s) = \operatorname*{opt}_{(c,v)}\; h\big(\pi_h(s\oplus(c,v))\big)\ \text{ or }\ V_{d-1}\big(\pi_h(s\oplus(c,v))\big),
+\label{eq:spawner}
+\end{equation}
+where $s\oplus(c,v)$ places the tile, $\pi_h$ applies the player's modeled move, the
+first form is used at $d=1$, and $\operatorname{opt}$ is $\min$ for the villain and
+$\max$ for the helper. A placement that leaves the player without a legal move
+has value $-\infty$, so the villain always takes one when available. We use $d=2$
+unless stated otherwise; a depth-2 decision takes about 7\,ms. Because the player
+model is the greedy heuristic player, the villain knows the Greedy agent's policy
+exactly and uses it as a proxy for every other agent.
+
+\subsection{Heuristic evaluation}
+\label{sec:heuristic}
+Greedy, Minimax, Expectimax and the spawners share one evaluation $h$, so
+differences between them come from search rather than evaluation. On $\log_2$ tile
+values, $h$ is a weighted sum of four features: the number of empty cells (weight
+1.0), monotonicity of rows and columns (1.0), smoothness between neighbors (0.5),
+and a bonus for the largest tile in a corner (3.0). The weights were chosen by grid
+search with the greedy agent on seeds 1000--1059 and checked on seeds 5000--5099,
+disjoint from the evaluation seeds.
+
+\subsection{Agents}
+\textbf{Random} plays a uniformly random legal move. \textbf{Greedy} plays the move
+whose resulting board maximizes $h$, with no lookahead. \textbf{Minimax} searches
+two player moves with alpha--beta pruning, treating every spawn (all cells, both
+values) as an adversarial min node. \textbf{Expectimax} searches the same depth
+with chance nodes weighted by the true spawn distribution.
+
+\textbf{Tuplet} is our implementation of TD learning of n-tuple networks
+\citep{szubert2014temporal}. The value of an afterstate $s'$ (the board after the
+slide, before the spawn) is $V(s')=\sum_i\sum_{\sigma} w_i[\phi_i(\sigma s')]$,
+where $\phi_i$ reads the tile exponents of a fixed group of cells, $\sigma$ ranges
+over the 8 symmetries of the board, and each tuple $i$ has one lookup table shared
+across symmetries. The agent plays $\arg\max_a r(s,a)+V(s'_a)$ and, after each move,
+applies the TD(0) update $w \leftarrow w + \alpha\,\delta$ to every entry used for
+$V(s'_t)$, with $\delta=r_{t+1}+V(s'_{t+1})-V(s'_t)$ and $\delta=-V(s'_t)$ at the end
+of a game. \textbf{Tuplet-4} uses five 4-cell tuples (two rows, three $2\times2$
+squares; 327,680 weights). \textbf{Tuplet-6} uses the large network of
+\citet{szubert2014temporal}: two 4-cell rows and two $2\times3$ rectangles, 33.7
+million weights with 16 values per cell (the original uses 15). Both are trained
+for $10^6$ self-play games with random tiles, $\alpha=0.0025$ and a fixed seed,
+taking 23 and 81 minutes on one core of an Apple M1 laptop. Tuplet never sees the
+villain during training and does no search at play time.
+
+\subsection{Protocol}
+Every agent plays seeds 0--99 against the random spawner and the villain; a seed
+fixes the two starting tiles, so all agents start from the same 100 positions.
+Games with the helper become very long, so we use seeds 0--19 and stop games at
+5,000 moves. We report average score, the fraction of games reaching a 2048 tile,
+and moves survived. With the villain or helper, a game is deterministic after its
+starting tiles for every agent except Random, so different starts often converge to
+the same game; we report the number of distinct outcomes as the effective sample
+size.
+
+\begin{table*}[t]
+\caption{Results on shared starting positions. Normal-game scores are mean
+$\pm$ standard error over seeds 0--99. Against the villain, ``Distinct'' counts
+distinct final scores among the 100 games, and ``Loss'' is the drop from the
+normal-game average. Helper scores use seeds 0--19 with a 5,000-move cap;
+$^\dagger$ marks agents with capped games (Expectimax 8, Tuplet-6 3), whose
+averages are lower bounds. Time per move is measured in normal games with eight
+games running in parallel and is indicative only.}
+\label{tab:main}
+\vskip 0.1in
+\begin{center}
+\begin{small}
+\begin{tabular}{lrrrrrrrr}
+\toprule
+& \multicolumn{2}{c}{Random tiles} & \multicolumn{4}{c}{Villain ($d=2$)} & Helper & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-7}\cmidrule(lr){8-8}
+Agent & Score & 2048 & Score & Moves & Distinct & Loss & Score & ms/move \\
+\midrule
+Random     & $1{,}085 \pm 55$      & 0\%  & 344   & 46 & 72 & 68.3\% & 2{,}993     & 0.04 \\
+Greedy     & $11{,}930 \pm 659$    & 12\% & 356   & 45 & 10 & 97.0\% & 33{,}484    & 0.16 \\
+Minimax    & $17{,}867 \pm 833$    & 34\% & \textbf{1{,}217} & \textbf{99} & 17 & 93.2\% & 173{,}176 & 20.7 \\
+Expectimax & $32{,}290 \pm 1{,}490$ & 74\% & 791  & 73 & 9  & 97.6\% & $189{,}876^\dagger$ & 45.7 \\
+Tuplet-4   & $40{,}585 \pm 1{,}987$ & 83\% & 686  & 68 & 16 & 98.3\% & 103{,}115   & 0.06 \\
+Tuplet-6   & $\mathbf{103{,}851 \pm 4{,}160}$ & \textbf{97\%} & 964 & 83 & 17 & 99.1\% & $136{,}208^\dagger$ & 0.03 \\
+\bottomrule
+\end{tabular}
+\end{small}
+\end{center}
+\vskip -0.1in
+\end{table*}
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Random tiles}
+Under the standard spawner (\cref{tab:main}) the order is Tuplet-6, Tuplet-4,
+Expectimax, Minimax, Greedy, Random. Among the search agents, Expectimax, whose
+model of the spawn is correct here, beats Minimax by 81\% and reaches 2048 more than
+twice as often. The learned agents are both stronger and over 600 times cheaper per
+move than Expectimax, having paid for their evaluation during training. Tuplet-6
+averages 103,851 points and reaches 2048 in 97\% and 4096 in 90\% of games, in line
+with the 99,916 points and 97\% win rate reported for the same network by
+\citet{szubert2014temporal}.
+
+\begin{figure}[t]
+\begin{center}
+\centerline{\includegraphics[width=\columnwidth]{figures/spawners.pdf}}
+\caption{Average score of each agent against the villain, with random tiles, and
+with the helper (log scale). For every agent except Random the spread is roughly two
+orders of magnitude or more.}
+\label{fig:spawners}
+\end{center}
+\vskip -0.3in
+\end{figure}
+
+\subsection{Against the villain}
+The villain dominates every agent (\cref{fig:spawners}). No agent reaches 2048 in
+any of the 600 villain games, the best tile any agent reaches is 256, and every
+non-random agent loses 93--99\% of its normal score. The ranking also changes.
+Minimax, which plans for exactly this kind of opponent, survives longest (99 moves)
+and scores highest (1,217), while Expectimax and the learned agents fall to the
+level of the random baseline's normal game or below. Greedy, whose policy the
+villain models exactly, fares no better than Random (356 vs.\ 344 points). The
+random agent loses the least in relative terms (68\%), but only because it had
+little to lose.
+
+\subsection{Training does not transfer}
+\Cref{fig:learning} evaluates every saved Tuplet checkpoint on the same 100 starts.
+With random tiles both networks improve steadily; Tuplet-4 plateaus near 40,000
+points after about $3\times10^4$ games, while Tuplet-6 learns more slowly at first
+and is still improving at $10^6$ games. Against the villain, neither curve shows a
+clear trend after the first $10^3$ games: scores stay between 440 and 1,165
+at every checkpoint, and the final networks score 686 and 964. Increasing the
+network a hundredfold raises the normal-game score 2.6 times but the villain score
+only 1.4 times. Since each checkpoint's 100 villain games contain only 7--18
+distinct outcomes, differences of a few hundred points between checkpoints should
+not be over-interpreted.
+
+\begin{figure}[t]
+\begin{center}
+\centerline{\includegraphics[width=\columnwidth]{figures/learning.pdf}}
+\caption{Average score of Tuplet-4 and Tuplet-6 at each training checkpoint, with
+random tiles (left) and against the villain (right). Note the different vertical
+scales.}
+\label{fig:learning}
+\end{center}
+\vskip -0.3in
+\end{figure}
+
+\subsection{Sabotage is cheap, help is not}
+\Cref{tab:depth} varies the spawner's depth with the Greedy agent. A villain
+looking only one move ahead already removes 94\% of Greedy's score, and depth 2
+removes 97\%. The helper behaves differently: at depth 1 it does not help at all,
+because it tends to hand out 4s that look good immediately and fills the board, and
+every game stalls at 1024. Only at depth 2 does help pay off, nearly tripling the
+score with 2048 in every game. Destroying a position needs little foresight, while
+building one needs planning.
+
+\begin{table}[t]
+\caption{Greedy agent against spawners of different search depth, seeds 0--99.}
+\label{tab:depth}
+\vskip 0.1in
+\begin{center}
+\begin{small}
+\begin{tabular}{lrrr}
+\toprule
+Spawner & Score & Best tile & Distinct \\
+\midrule
+Villain, $d=2$ & 356     & 64   & 10 \\
+Villain, $d=1$ & 765     & 128  & 12 \\
+Random         & 11{,}930 & 2048 & 99 \\
+Helper, $d=1$  & 11{,}780 & 1024 & 2 \\
+Helper, $d=2$  & 33{,}484 & 2048 & 2 \\
+\bottomrule
+\end{tabular}
+\end{small}
+\end{center}
+\vskip -0.1in
+\end{table}
+
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+The results separate two kinds of strength. Expectimax and the learned agents are
+strong because their model of the tile generator is right, and they degrade the
+most when it is wrong. Minimax's pessimism, a handicap under random tiles, is the
+only source of robustness we observe, and even it extends survival by tens of moves
+rather than changing the outcome. A better learned evaluation of the random game
+does not buy robustness: the hundredfold larger network spends almost all of its
+extra capacity on situations that random tiles produce and a villain never allows.
+
+Several limitations qualify these conclusions. The villain is not an optimal
+adversary: it searches two player turns and predicts the player with the greedy
+heuristic, which is exact for Greedy and only a proxy for the other agents, so the
+measured gaps are lower bounds on what a stronger adversary could do. The spawner
+also chooses the tile value, which the real game does not allow. Determinism leaves
+only 9--17 distinct villain games per deterministic agent (7--18 per Tuplet
+checkpoint) and 1--9 distinct helper games, and the
+helper's 5,000-move cap makes two of its averages lower bounds. Each Tuplet
+network was trained once with a single seed, and timings come from a shared
+machine. Finally, Tuplet never trains against the villain. Doing so is the natural
+next experiment, but at roughly 7\,ms per depth-2 spawn decision and about 80
+moves per villain game, $10^6$ training games would take on the order of a week on
+our hardware.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Replacing 2048's random tile generator with a two-move search is enough to defeat
+every agent we tested, from a greedy heuristic player to a TD-learned n-tuple
+network that matches published results under random tiles. Planning for the worst
+case, as Minimax does, is the only approach that helps, and only modestly; scaling
+up a learned evaluation does not. Code, results, trained networks and a replay of
+the learned agent against the villain are available at
+\url{https://github.com/hardoc15/2048Bot}.
+
+% Start the references at the top of the right-hand column so the list is not split.
+\newpage
+\bibliography{references}
+\bibliographystyle{icml2022}
+
+\end{document}
