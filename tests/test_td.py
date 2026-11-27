@@ -1,3 +1,4 @@
+import os
 import random
 import unittest
 
@@ -7,7 +8,8 @@ from game.board import ALL_DIRECTIONS, apply_move, from_lists, legal_moves
 from game.runner import play_game
 from td.agent import TDAgent
 from td.bitboard import apply, from_bitboard, to_bitboard
-from td.ntuple import FEATURES, new_weights, seed_rng, train, value
+from td.ntuple import NETWORKS, board_value, new_weights, seed_rng, train
+from td.train import load_weights, save
 
 
 def random_board(rng):
@@ -34,21 +36,38 @@ class BitboardTests(unittest.TestCase):
 
 
 class NTupleTests(unittest.TestCase):
+    def test_network_sizes(self):
+        self.assertEqual(NETWORKS["4"].size, 5 * 16 ** 4)
+        self.assertEqual(NETWORKS["6"].size, 2 * 16 ** 4 + 2 * 16 ** 6)
+
     def test_features_cover_symmetries(self):
-        self.assertEqual(FEATURES.shape, (5, 8, 4))
-        for t in range(FEATURES.shape[0]):
-            for s in range(8):
-                self.assertEqual(len(set(FEATURES[t, s])), 4)  # 4 distinct cells
+        for net in NETWORKS.values():
+            feats, lengths, _ = net.arrays
+            for t in range(feats.shape[0]):
+                n = int(lengths[t])
+                for s in range(8):
+                    self.assertEqual(len(set(feats[t, s, :n])), n)  # n distinct cells
 
     def test_value_is_symmetric(self):
-        rng = np.random.default_rng(0)
-        weights = rng.normal(size=new_weights().shape)
         board = from_lists([[2, 4, 8, 16], [0, 2, 0, 4], [0, 0, 2, 0], [0, 0, 0, 0]])
         mirrored = tuple(row[::-1] for row in board)
         rotated = tuple(zip(*board[::-1]))
-        v = value(to_bitboard(board), weights, FEATURES)
-        self.assertAlmostEqual(v, value(to_bitboard(mirrored), weights, FEATURES))
-        self.assertAlmostEqual(v, value(to_bitboard(rotated), weights, FEATURES))
+        for name in NETWORKS:
+            weights = np.random.default_rng(0).normal(size=new_weights(name).shape)
+            v = board_value(weights, to_bitboard(board))
+            self.assertAlmostEqual(v, board_value(weights, to_bitboard(mirrored)))
+            self.assertAlmostEqual(v, board_value(weights, to_bitboard(rotated)))
+
+    def test_checkpoint_round_trip(self):
+        import tempfile
+        weights = new_weights("6")
+        seed_rng(3)
+        train(weights, 20)
+        with tempfile.TemporaryDirectory() as d:
+            save(weights, 20, 0.0025, 3, "6", d)
+            loaded, games = load_weights(os.path.join(d, "ntuple_20.npz"))
+        self.assertEqual(games, 20)
+        np.testing.assert_array_equal(loaded, weights.astype(np.float32))
 
     def test_training_is_reproducible_and_learns(self):
         a, b = new_weights(), new_weights()

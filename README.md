@@ -4,7 +4,7 @@ An empirical study of how different AI decision-making strategies perform in the
 
 Built as a final project for **COMP 560: Artificial Intelligence**.
 
-> **Status:** All five agents (Random, Greedy, Minimax, Expectimax, and our trained bot Tuplet) are implemented and evaluated against all three tile spawners. All tables and figures are in [`experiments/results.ipynb`](experiments/results.ipynb). The paper is in progress.
+> **Status:** All six agents (Random, Greedy, Minimax, Expectimax, and two trained Tuplet bots) are implemented and evaluated against all three tile spawners. All tables and figures are in [`experiments/results.ipynb`](experiments/results.ipynb). The paper is in progress.
 
 ---
 
@@ -22,7 +22,8 @@ Built as a final project for **COMP 560: Artificial Intelligence**.
 | **Greedy** | Scores the board after each legal move and takes the best immediate result. | Heuristic evaluation |
 | **Minimax** | Searches ahead and treats each tile spawn as a worst-case adversarial choice. | Adversarial search |
 | **Expectimax** | Searches ahead and weights each tile spawn by its actual probability. | Probabilistic reasoning / decision theory |
-| **Tuplet** (trained) | Learns its own board evaluation from 1,000,000 games of self-play, then picks the best move by it. | Reinforcement learning (TD learning) |
+| **Tuplet-4** (trained) | Learns its own board evaluation from 1,000,000 games of self-play, then picks the best move by it. Small network: 4-cell patterns. | Reinforcement learning (TD learning) |
+| **Tuplet-6** (trained) | The same method with the paper's larger network: adds 6-cell (2x3) patterns. | Reinforcement learning (TD learning) |
 
 To keep the comparison fair, the Greedy, Minimax, and Expectimax agents share the same board evaluation function wherever possible.
 
@@ -93,9 +94,9 @@ Minimax and Expectimax are first compared at the same search depth. Depth is the
 
 ## Results
 
-### All five agents vs. every tile spawner
+### All six agents vs. every tile spawner
 
-Normal game and villain: seeds 0-99 (100 games each). Helper: seeds 0-19 with a 5,000-move cap (8 of Expectimax's 20 helper games hit the cap, so its helper average is a lower bound). Minimax and Expectimax search 2 moves ahead.
+Normal game and villain: seeds 0-99 (100 games each). Helper: seeds 0-19 with a 5,000-move cap (8 of Expectimax's and 3 of Tuplet-6's 20 helper games hit the cap, so those helper averages are lower bounds). Minimax and Expectimax search 2 moves ahead.
 
 | Agent | Normal game: avg score | Reached 2048 | Vs. villain: avg score | Moves survived vs. villain | With helper: avg score |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -103,10 +104,11 @@ Normal game and villain: seeds 0-99 (100 games each). Helper: seeds 0-19 with a 
 | Greedy | 11,930 | 12% | 356 | 45 | 33,484 |
 | Minimax | 17,867 | 34% | **1,217** | **99** | 173,176 |
 | Expectimax | 32,290 | 74% | 791 | 73 | 189,876 |
-| Tuplet (trained) | **40,585** | **83%** | 686 | 68 | 103,115 |
+| Tuplet-4 (trained) | 40,585 | 83% | 686 | 68 | 103,115 |
+| Tuplet-6 (trained) | **103,851** | **97%** | 964 | 83 | 136,208 |
 
-- **Normal game:** Tuplet > Expectimax > Minimax > Greedy > Random. Expectimax, which assumes random tiles, is the best search agent when tiles really are random.
-- **Against the villain the ranking flips:** Minimax, which plans for hostile tiles, survives longest. Every non-random agent loses 93% or more of its normal-game score.
+- **Normal game:** Tuplet-6 > Tuplet-4 > Expectimax > Minimax > Greedy > Random. Expectimax, which assumes random tiles, is the best search agent when tiles really are random. The larger network makes Tuplet 2.6x better.
+- **Against the villain the ranking flips:** Minimax, which plans for hostile tiles, survives longest. Every non-random agent loses 93% or more of its normal-game score (Tuplet-6 loses 99%).
 - **Sample size:** against the villain and helper, games are deterministic for every agent except Random, so the 100 villain games contain only 9-17 distinct outcomes per agent (see the notebook's "Distinct games" column).
 
 Reproduce (about 40 minutes on 8 cores for the normal and villain runs; the helper run is slower per game):
@@ -115,6 +117,7 @@ Reproduce (about 40 minutes on 8 cores for the normal and villain runs; the help
 python3 -m experiments.all_agents --games 100 --spawners random villain --csv experiments/results/all_agents_main.csv
 python3 -m experiments.all_agents --games 20 --spawners helper --chunk 2 --max-moves 5000 --csv experiments/results/all_agents_helper.csv
 # then combine the two files into experiments/results/all_agents.csv (the notebook reads that file)
+# add --agents td6 to run only Tuplet-6 (it needs td/checkpoints_6/, see below)
 ```
 
 ### Greedy agent
@@ -169,31 +172,40 @@ python3 -m spawners --spawner villain
 python3 -m spawners --spawner helper
 ```
 
-### Tuplet: our trained bot, and the villain
+### Tuplet: our trained bots, and the villain
 
-**Tuplet** (the TD-learning bot in [`td/`](td/), named after the n-tuple network it is built on) learns 2048 from self-play with temporal-difference learning on an n-tuple network (method from Szubert & Jaskowski, 2014, implemented from scratch). The network is 5 four-cell patterns (two rows, three 2×2 squares), each shared across the board's 8 rotations/reflections. It trains only on normal random tiles. A fast 64-bit board compiled with Numba (checked move-for-move against the shared engine) trains 1,000,000 games in about 23 minutes on a laptop.
+**Tuplet** (the TD-learning bot in [`td/`](td/), named after the n-tuple network it is built on) learns 2048 from self-play with temporal-difference learning on an n-tuple network (method from Szubert & Jaskowski, 2014, implemented from scratch). The network scores a board by looking up small groups of cells in learned tables, with each pattern shared across the board's 8 rotations/reflections. It trains only on normal random tiles. A fast 64-bit board compiled with Numba (checked move-for-move against the shared engine) does the training. We train two network sizes the same way (1,000,000 games, learning rate 0.0025, seed 0):
+
+| Network | Patterns | Weights | Training time (laptop) |
+| --- | --- | ---: | ---: |
+| **Tuplet-4** | 2 rows of 4, 3 squares of 2x2 | 327,680 | 23 minutes |
+| **Tuplet-6** | 2 rows of 4, 2 rectangles of 2x3 (the paper's large network) | 33.7 million | 81 minutes |
 
 Each saved checkpoint plays the same 100 seeded games, with random tiles and against the full-force villain (depth 2):
 
-| Games trained | Normal game: avg score | Normal game: reached 2048 | Vs. villain: avg score |
-| ---: | ---: | ---: | ---: |
-| 0 (untrained) | 3,316 | 0% | 278 |
-| 1,000 | 13,213 | 7% | 927 |
-| 10,000 | 27,978 | 62% | 584 |
-| 30,000 | 40,462 | 83% | 943 |
-| 100,000 | 40,643 | 85% | 903 |
-| 1,000,000 | 40,585 | 83% | 686 |
+| Games trained | Tuplet-4: normal game | Tuplet-4: vs. villain | Tuplet-6: normal game | Tuplet-6: vs. villain |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 (untrained) | 3,316 | 278 | 3,316 | 278 |
+| 1,000 | 13,213 | 927 | 5,233 | 733 |
+| 10,000 | 27,978 | 584 | 11,942 | 939 |
+| 30,000 | 40,462 | 943 | 21,415 | 1,070 |
+| 100,000 | 40,643 | 903 | 63,745 | 1,165 |
+| 1,000,000 | **40,585** (83% reach 2048) | 686 (0%) | **103,851** (97% reach 2048) | 964 (0%) |
 
-- **It learns to play 2048 well:** 83% of games reach 2048 (Greedy: 12%), and 43% of late training games reach 4096. Normal-game performance plateaus after about 30,000 games with this network size.
-- **It does not learn to survive the villain:** from 100 to 1,000,000 training games its normal-game score grows 6.9×, but against the villain only 1.2×, with no consistent trend. The villain predicts its opponent with the hand-written heuristic, not the bot's learned values, and still wins.
-- **Caveat:** bot and villain are both deterministic, so each checkpoint's 100 villain games contain only 10–18 distinct outcomes.
+- **Both learn to play 2048 well.** Tuplet-4 plateaus around 40,000 after about 30,000 games. Tuplet-6 learns more slowly at first but keeps improving, reaching 103,851 with 97% of games at 2048 and 90% at 4096. That matches the paper's large network (99,916 points, 97% wins); our tables use 16 values per cell, the paper's 15.
+- **Neither learns to survive the villain.** Against the villain, both stay under about 1,200 points at every checkpoint and never reach 2048. The roughly 100x bigger network raises the normal-game score 2.6x but the villain score only 1.4x (686 to 964). The villain predicts its opponent with the hand-written heuristic, not the bot's learned values, and still wins.
+- **Caveat:** bot and villain are both deterministic, so each checkpoint's 100 villain games contain only 7-18 distinct outcomes.
 
 Reproduce:
 
 ```bash
-python3 -m td.train --games 1000000 --seed 0        # ~23 minutes; writes td/checkpoints/
-python3 -m experiments.td_learning_curve            # every checkpoint vs. random tiles and the villain
+python3 -m td.train --games 1000000 --seed 0                  # Tuplet-4, ~23 minutes; writes td/checkpoints/
+python3 -m td.train --network 6 --games 1000000 --seed 0      # Tuplet-6, ~81 minutes; writes td/checkpoints_6/
+python3 -m experiments.td_learning_curve                      # Tuplet-4 checkpoints vs. random tiles and the villain
+python3 -m experiments.td_learning_curve --network 6          # same for Tuplet-6
 ```
+
+Checkpoints store only the weights training touched, as float32, so the largest Tuplet-6 file is about 45 MB.
 
 ### Results notebook and figures
 
@@ -201,7 +213,7 @@ python3 -m experiments.td_learning_curve            # every checkpoint vs. rando
 
 | Figure | Shows |
 | --- | --- |
-| `fig1_agents_normal` | Average score and 2048 rate for all five agents, normal game |
+| `fig1_agents_normal` | Average score and 2048 rate for all six agents, normal game |
 | `fig2_agents_tile_reach` | Share of games reaching each tile, per agent |
 | `fig3_agents_cost` | Score vs. computation time per move |
 | `fig4_agents_vs_spawners` | Every agent against the villain, normal game, and helper |
@@ -210,8 +222,8 @@ python3 -m experiments.td_learning_curve            # every checkpoint vs. rando
 | `fig7_greedy_weight_sensitivity` | Greedy score across heuristic weights |
 | `fig8_spawner_depth` | Spawner search depth: sabotage is easy, help takes planning |
 | `fig9_spawner_final_boards` | The same start played against the villain, random tiles, and the helper |
-| `fig10_td_training_curve` | Tuplet learning to reach 2048 and 4096 |
-| `fig11_td_vs_villain_curve` | Tuplet's learning curve in the normal game vs. against the villain |
+| `fig10_td_training_curve` | Tuplet-4 and Tuplet-6 learning to reach 2048 and 4096 |
+| `fig11_td_vs_villain_curve` | Both Tuplet learning curves, in the normal game vs. against the villain |
 
 The Minimax branch's own depth and weight study is in [`experiments/minimax.ipynb`](experiments/minimax.ipynb), and the original Random baseline analysis is in [`experiments/results/random_baseline.ipynb`](experiments/results/random_baseline.ipynb).
 
@@ -245,21 +257,22 @@ jupyter notebook experiments/results.ipynb   # then Kernel, Restart & Run All
 │   └── __main__.py       #   Play against the villain or helper yourself
 ├── td/                   # TD-learning bot (n-tuple network)
 │   ├── bitboard.py       #   Fast 64-bit board (Numba), checked move-for-move against game/
-│   ├── ntuple.py         #   N-tuple network + TD(0) afterstate learning
+│   ├── ntuple.py         #   N-tuple networks (4-cell and 6-cell) + TD(0) afterstate learning
 │   ├── train.py          #   Training with checkpoints
 │   ├── agent.py          #   TDAgent: plays from a saved checkpoint
-│   └── checkpoints/      #   Saved networks + training log
+│   ├── checkpoints/      #   Tuplet-4 saved networks + training log
+│   └── checkpoints_6/    #   Tuplet-6 saved networks + training log
 ├── slides/
 │   ├── src/              #   Slide template, browser game/villain (game.js), embedded font
 │   ├── build.py          #   Builds the self-contained presentation from results
 │   ├── presentation.html #   Open in any browser; no internet needed
 │   └── presentation.pdf  #   Static backup of the slides
-├── tests/                # Unit tests for the engine, agents, spawners, Tuplet, and browser game
+├── tests/                # Unit tests for the engine, agents, spawners, Tuplet, browser game
 ├── experiments/
 │   ├── evaluate.py       # Run N seeded games for an agent and report metrics
 │   ├── all_agents.py     # Every agent vs. every tile spawner (parallel)
 │   ├── spawner_experiment.py  # Greedy vs. villain / random / helper
-│   ├── td_learning_curve.py   # TD checkpoints vs. random tiles and the villain
+│   ├── td_learning_curve.py   # Tuplet checkpoints vs. random tiles and the villain
 │   ├── results.ipynb     # All tables and figures
 │   ├── minimax.ipynb     # Minimax depth and weight study
 │   ├── figures/          # PNGs for slides and paper

@@ -4,8 +4,9 @@ Usage:
     python3 -m experiments.all_agents                    # 5 agents x 3 spawners x 100 games, all CPU cores
     python3 -m experiments.all_agents --games 20 --workers 4
 
-Agents: Random, Greedy, Minimax (depth 2), Expectimax (depth 2), TD bot
-(1,000,000 training games). Spawners: random tiles (the normal game), the
+Agents: Random, Greedy, Minimax (depth 2), Expectimax (depth 2), and the
+two Tuplet TD bots (1,000,000 training games each): td (4-cell network) and
+td6 (the paper's 6-cell network). Spawners: random tiles (the normal game), the
 full-force villain (depth 2), and the helper (depth 2). Every agent plays
 seeds 0..games-1 against every spawner, so all comparisons use the same
 starting positions. Writes experiments/results/all_agents.csv.
@@ -20,7 +21,7 @@ import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
 DEFAULT_CSV = os.path.join("experiments", "results", "all_agents.csv")
-AGENTS = ["random", "greedy", "minimax", "expectimax", "td"]
+AGENTS = ["random", "greedy", "minimax", "expectimax", "td", "td6"]
 SPAWNERS = ["random", "villain", "helper"]
 FIELDS = ["agent", "spawner", "seed", "score", "max_tile", "moves", "capped", "agent_ms_per_move"]
 
@@ -41,6 +42,9 @@ def make_agent(name: str, seed: int):
     if name == "td":
         from td.agent import TDAgent
         return TDAgent.load(1_000_000)
+    if name == "td6":
+        from td.agent import TDAgent
+        return TDAgent.load(1_000_000, network="6")
     raise ValueError(name)
 
 
