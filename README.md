@@ -449,10 +449,10 @@ python3 -m slides.build   # team names default to "Dev, Harrison, Maruthi, Tarun
 
 | Member | Primary responsibility |
 | --- | --- |
-| Dev | Random agent and baseline analysis |
-| Harrison | Game engine, Greedy agent and shared heuristic, villain and helper spawners, Tuplet (trained bot), results notebook, and presentation |
-| Maruthi | Minimax agent and depth study |
-| Tarun | Expectimax agent |
+| Dev Deshmukh | Random agent and baseline analysis |
+| Harrison Cohen | Game engine, Greedy agent and shared heuristic, villain and helper spawners, Tuplet (trained bot), results notebook, and presentation |
+| Maruthi Vemula | Minimax agent and depth study |
+| Tarun Valluri | Expectimax agent |
 
 All members contribute to evaluation, code review, the paper, and the presentation.
 
