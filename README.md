@@ -1,6 +1,6 @@
 # 2048Bot: Comparing Decision-Making Agents in 2048
 
-An empirical study of how different AI decision-making strategies perform in the puzzle game **2048**, and whether the gains from more sophisticated search are worth their computational cost.
+An empirical study of how search and learned agents for the puzzle game **2048** depend on who places the tiles: the game's usual random generator, a **villain** that searches for the most damaging placement, or a **helper** that searches for the most useful one.
 
 Built as a final project for **COMP 560: Artificial Intelligence**.
 
@@ -10,7 +10,7 @@ Built as a final project for **COMP 560: Artificial Intelligence**.
 
 ## Research Question
 
-> How do random selection, greedy heuristics, adversarial search, and probabilistic search compare in 2048, and is the better performance of the more sophisticated methods worth the extra computation?
+> How strongly does each kind of 2048 agent (random, greedy, worst-case search, probability-aware search, and TD learning) depend on the tiles arriving at random, and does planning for a hostile tile generator, or a stronger learned evaluation, buy any robustness when the tiles really are placed against you?
 
 2048 is a useful AI testbed. On each turn the agent picks one of four directions, and the environment then places a new tile at random. Good play means balancing immediate rewards against long-term board structure while dealing with that uncertainty.
 
@@ -74,23 +74,16 @@ This turns Minimax's assumption (an adversarial spawn) and Expectimax's assumpti
 
 ## Experiments
 
-Each agent plays **at least 100 games** under identical rules with comparable random seeds.
+Every agent plays the same starting positions: seeds 0-99 with random tiles and against the villain, and seeds 0-19 (capped at 5,000 moves) with the helper, whose games are very long. A seed fixes the two starting tiles, so all agents start from identical boards. Minimax, Expectimax, the villain and the helper all search 2 moves ahead.
 
 | Metric | What it measures |
 | --- | --- |
 | Average score | Overall performance |
 | Highest tile reached | Progress toward 2048 and beyond |
 | 2048 success rate | Fraction of games that reach a 2048 tile |
-| Time per move / total runtime | Computational cost |
-
-Minimax and Expectimax are first compared at the same search depth. Depth is then varied to measure how lookahead trades off against runtime.
-
-**Questions we want to answer:**
-
-1. How much does a heuristic improve on random play?
-2. Does lookahead improve on a greedy strategy?
-3. Does probability-aware Expectimax beat worst-case Minimax?
-4. How does deeper search affect performance and computation time?
+| Moves survived | How long an agent lasts, mainly against the villain |
+| Distinct games | Effective sample size against the villain and helper, whose games are deterministic |
+| Time per move | Computational cost |
 
 ## Results
 
@@ -154,7 +147,7 @@ Same agent, same 100 starting positions (seeds 0–99); only the tile placement 
 
 Findings so far:
 
-- **Tile placement matters enormously.** With the agent unchanged, the average score ranges about 90-fold, from 356 to 33,484.
+- **Tile placement matters enormously.** With the agent unchanged, the average score ranges about 94-fold, from 356 to 33,484.
 - **Sabotage is easy; help takes planning.** Even a one-move-deep villain wrecks the game. A one-move-deep helper doesn't help at all: it mostly hands out 4s that look good right now and jams the board at 1024. Looking two moves ahead, the helper reaches 2048 every time.
 - **The spawner removes the luck.** After the two starting tiles, a villain or helper game has no randomness, and different starts quickly converge to the same few games (see "Distinct games"). That column, not 100, is the effective sample size for those rows.
 - **Caveat:** the villain and helper model the player with the same heuristic Greedy uses, so against Greedy they know their opponent exactly.
@@ -220,7 +213,7 @@ python3 -m demo.build --network 4     # Tuplet-4 instead
 
 ### Results notebook and figures
 
-[`experiments/results.ipynb`](experiments/results.ipynb) collects every result in the project and saves its figures to `experiments/figures/` for the slides and paper:
+[`experiments/results.ipynb`](experiments/results.ipynb) collects every result in the project and saves its figures to `experiments/figures/` (the paper draws its own print versions with `paper/make_figures.py`):
 
 | Figure | Shows |
 | --- | --- |
@@ -236,7 +229,7 @@ python3 -m demo.build --network 4     # Tuplet-4 instead
 | `fig10_td_training_curve` | Tuplet-4 and Tuplet-6 learning to reach 2048 and 4096 |
 | `fig11_td_vs_villain_curve` | Both Tuplet learning curves, in the normal game vs. against the villain |
 
-The Minimax branch's own depth and weight study is in [`experiments/minimax.ipynb`](experiments/minimax.ipynb), and the original Random baseline analysis is in [`experiments/results/random_baseline.ipynb`](experiments/results/random_baseline.ipynb).
+The Minimax branch's own depth and weight study is in [`experiments/minimax.ipynb`](experiments/minimax.ipynb), and the original Random baseline analysis is in [`experiments/results/random_baseline.ipynb`](experiments/results/random_baseline.ipynb). That notebook seeds the Random agent once for the whole batch (average 1,141), while the all-agents run reseeds it for each game so every agent's game *k* uses seed *k* (average 1,085); both reproduce exactly.
 
 ```bash
 pip install -r requirements.txt
@@ -248,7 +241,7 @@ jupyter notebook experiments/results.ipynb   # then Kernel, Restart & Run All
 ```text
 2048Bot/
 ├── README.md
-├── requirements.txt      # numpy + numba (Tuplet); matplotlib, pandas, jupyter (notebook, slides)
+├── requirements.txt      # numpy + numba (Tuplet); matplotlib, pandas, jupyter (notebooks, slides, paper figures)
 ├── game/                 # 2048 engine
 │   ├── board.py          #   Pure board functions: moves, merges, spawns, game over
 │   ├── game.py           #   Game class: board + score + seeded random spawns
@@ -290,7 +283,8 @@ jupyter notebook experiments/results.ipynb   # then Kernel, Restart & Run All
 │   ├── td_learning_curve.py   # Tuplet checkpoints vs. random tiles and the villain
 │   ├── results.ipynb     # All tables and figures
 │   ├── minimax.ipynb     # Minimax depth and weight study
-│   ├── figures/          # PNGs for slides and paper
+│   ├── random_baseline.py     # Random agent baseline run
+│   ├── figures/          # PNG figures from the notebooks
 │   └── results/          # Per-game CSV output
 └── paper/                # The paper (ICML 2022 style)
     ├── main.tex          #   LaTeX source
@@ -302,11 +296,15 @@ jupyter notebook experiments/results.ipynb   # then Kernel, Restart & Run All
 
 ### Branches
 
-Each agent was developed on its own branch (`random-agent`, `greedy`, `minimax`, `expectimax`, `td-bot`). All of them are now merged into `main`, which holds the complete project.
+Each search agent was developed on its own branch (`random-agent`, `greedy`, `minimax`, `expectimax`); Tuplet was built on a local branch. All of the work is merged into `main`, which holds the complete project.
 
 ## Getting Started
 
-**Requirements:** Python 3.8+ for the engine and agents. Install the packages in `requirements.txt` to run the notebooks.
+**Requirements:** Python 3.9 or newer. The engine, the search agents and the spawners use only the standard library; install `requirements.txt` for Tuplet (NumPy, Numba), the notebooks, the slides and the paper figures. Building the paper PDF also needs a LaTeX installation (we used [Tectonic](https://tectonic-typesetting.github.io)).
+
+```bash
+python3 -m pip install -r requirements.txt
+```
 
 ```bash
 git clone https://github.com/hardoc15/2048Bot.git
@@ -408,6 +406,8 @@ for result in play_games(ExpectimaxAgent(depth=2), seeds=[0, 1, 2]):
 
 [`slides/presentation.html`](slides/presentation.html) is a single self-contained file: open it in any browser, with no internet needed. A live game against the full-force villain runs in the corner of every slide so someone from the audience can play while we present. [`slides/presentation.pdf`](slides/presentation.pdf) is a static backup.
 
+The slides were presented on November 19, before Tuplet-6 was trained, so they cover five agents and "Tuplet" on the slides is Tuplet-4. The paper and the results above include both networks.
+
 Five slides, about a minute each:
 
 1. **Title:** invites someone to play the villain in the corner.
@@ -443,7 +443,8 @@ python3 -m slides.build   # team names default to "Dev, Harrison, Maruthi, Tarun
   cd paper && tectonic -X compile main.tex       # or pdflatex + bibtex
   ```
 
-- **Slides and demo:** `slides/`
+- **Slides:** [`slides/presentation.html`](slides/presentation.html) (PDF backup: [`slides/presentation.pdf`](slides/presentation.pdf))
+- **Demo:** [`demo/tuplet_vs_villain.html`](demo/tuplet_vs_villain.html), a replay of Tuplet-6 in a normal game and against the villain (see [Demo](#demo-tuplet-6-vs-the-villain))
 
 ## Team
 
@@ -459,5 +460,6 @@ All members contribute to evaluation, code review, the paper, and the presentati
 ## Acknowledgments
 
 - **Tuplet's learning method:** M. Szubert and W. Jaskowski, "Temporal Difference Learning of N-Tuple Networks for the Game 2048," *IEEE Conference on Computational Intelligence and Games*, 2014. Our implementation is written from scratch.
-- **Font:** the slides embed [Nunito](https://github.com/googlefonts/nunito) (SIL Open Font License 1.1; license in `slides/src/fonts/OFL.txt`).
+- **Font:** the slides and the demo embed [Nunito](https://github.com/googlefonts/nunito) (SIL Open Font License 1.1; license in `slides/src/fonts/OFL.txt`).
+- **Paper template:** the official [ICML 2022 style files](https://icml.cc/Conferences/2022/StyleAuthorInstructions) (`paper/icml2022.sty`, `icml2022.bst`, `fancyhdr.sty`), used unmodified.
 - **Libraries:** NumPy, Numba, pandas, Matplotlib, and Jupyter.

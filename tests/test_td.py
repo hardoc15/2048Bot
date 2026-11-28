@@ -1,8 +1,15 @@
+"""Tests for the Tuplet TD bot. Skipped if NumPy or Numba is not installed (see requirements.txt)."""
+
 import os
 import random
 import unittest
 
-import numpy as np
+try:
+    import importlib
+    importlib.import_module("numba")
+    import numpy as np
+except ImportError as e:  # the engine and search agents do not need these
+    raise unittest.SkipTest(f"Tuplet tests need NumPy and Numba: {e}")
 
 from game.board import ALL_DIRECTIONS, apply_move, from_lists, legal_moves
 from game.runner import play_game
