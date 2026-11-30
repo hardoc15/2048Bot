@@ -463,3 +463,4 @@ All members contribute to evaluation, code review, the paper, and the presentati
 - **Font:** the slides and the demo embed [Nunito](https://github.com/googlefonts/nunito) (SIL Open Font License 1.1; license in `slides/src/fonts/OFL.txt`).
 - **Paper template:** the official [ICML 2022 style files](https://icml.cc/Conferences/2022/StyleAuthorInstructions) (`paper/icml2022.sty`, `icml2022.bst`, `fancyhdr.sty`), used unmodified.
 - **Libraries:** NumPy, Numba, pandas, Matplotlib, and Jupyter.
+- **AI assistance:** parts of the code, experiments, slides, demo, and paper drafts were written with the assistance of an AI coding assistant (Claude, Anthropic). We designed the study, directed and reviewed the work, and verified the results.
